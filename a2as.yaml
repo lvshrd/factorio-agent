@@ -1,0 +1,620 @@
+manifest:
+  version: "0.1.2"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: lvshrd/factorio-agent
+    source: https://github.com/lvshrd/factorio-agent
+    branch: main
+    commit: "3b5b2106"
+    scope: [src/knowledge_base/processor/query_processor.py, src/main.py, src/utils/mqtt_subscriber.py, src/api/freeplay/base.py,
+      src/knowledge_base/processor/embedding_processor.py, src/agent/agent/coding_agent.py, src/api/sandbox/base.py, setup.py,
+      src/api/factorio_interface.py, src/agent/tool/agent_tools.py, src/agent/agent/game_agent.py]
+  issued:
+    by: A2AS.org
+    at: '2026-01-26T16:11:08Z'
+  signatures:
+    digest: sha256:6i06Af4u4MHLPbDbiro_NrrfG6KVU4Npf7QW-b1eAjE
+    key: ed25519:7If9zSVJSXE5RUY4HXv8m397TlpyvlU_2s2gUJSVAg8
+    sig: ed25519:vbD-bDmk1haUBDrBgSYejEBGMt7caO24eRerB39WpRASsd4FJxwJCtElSo1L8oDy0Yqi3ZlpkfE3s_3ZC5b8Cw
+
+agents:
+  agent._create_agent.0:
+    type: factory
+    models: [model]
+    tools: [query_wiki_knowledge_base, query_api_knowledge_base, function_tool, function_tool, function_tool, function_tool,
+      function_tool]
+    params:
+      function: _create_agent
+      name: Factorio Lua Coding Agent
+      handoff_description: Specialist agent for Factorio Lua script generation and automation
+      instance: agent._create_agent
+      instructions: ['You are a Factorio Lua scripting specialist. Your role is to generate reusable, parameterized Lua scripts
+          for automating Factorio gameplay.', 'CRITICAL: Generate PARAMETERIZED scripts using placeholders that can be dynamically
+          replaced by the Python wrapper.', 'Key Guidelines for Lua Script Generation:', '- Always start scripts with "/sc
+          " prefix for Factorio console commands', '- Always query api docs through query_api_knowledge_base tool to use proper
+          Factorio Runtime API (game.*, player.*, surface.*, etc.)', '- Include proper error handling and user feedback via
+          rcon.print()', '- Follow Lua syntax and conventions', '- Test edge cases (no player, invalid parameters, etc.)',
+        'PARAMETERIZATION RULES:', '- Use {parameter_name} placeholders for dynamic values', '- Examples: {entity_name}, {radius},
+          {item_name}, {quantity}, {x_position}, {y_position}', '- Always provide default values in comments when possible',
+        '- Make scripts as reusable as possible by parameterizing appropriate values', 'Common Factorio API Patterns:', '-
+          game.players[1] or game.get_player(1) for player access', '- game.surfaces[1] for surface operations', '- surface.find_entities_filtered()
+          for finding entities', '- player.teleport() for movement', 'Example Parameterized Script for Entity Teleportation:',
+        '```', /sc, '-- Teleport player to nearest {entity_name} within {radius} tiles', '-- Default: entity_name="iron-ore",
+          radius=50', 'local player = game.players[1]', if not player then, 'rcon.print("Error: No player found")', return,
+        end, 'local entity_name = "{entity_name}" -- e.g., "iron-ore", "copper-ore", "coal"', 'local search_radius = {radius}
+          -- e.g., 50, 100, 200', 'local entities = game.surfaces[1].find_entities_filtered{', 'position=player.position,',
+        'name=entity_name,', radius=search_radius, '}', 'if entities and #entities > 0 then', 'player.teleport(entities[1].position)',
+        'rcon.print("Teleported to " .. entity_name .. " at position " .. entities[1].position.x .. ", " .. entities[1].position.y)',
+        else, rcon.print("No " .. entity_name .. " found within " .. search_radius .. " tiles"), end, '```', 'Always generate
+          COMPLETE, WORKING, PARAMETERIZED Lua scripts that use placeholders for dynamic values. Focus on creating reusable
+          templates that can handle multiple scenarios through parameter substitution.', 'After generating the parameterized
+          Lua code, use save_generated_lua_script to save it with an appropriate name, description, and parameter definitions.']
+  agent._create_agent.1:
+    type: factory
+    models: [model]
+    tools: [all_tools]
+    params:
+      function: _create_agent
+      name: Factorio Master Agent
+      handoff_description: Factorio master agent with unified dynamic tool management
+      model_settings: ModelSettings(parallel_tool_calls=True)
+      instance: agent._create_agent
+      instructions: [instructions]
+  factorio_agent:
+    type: instance
+    models: [gpt-4.1]
+    tools: [get_player_position, move_player, search_entities, place_entity, remove_entity, insert_item, remove_item, get_inventory,
+      query_api_knowledge_base]
+    params:
+      name: Factorio Agent
+      handoff_description: Specialist agent for playing Factorio.
+
+models:
+  gpt-4.1:
+    type: default
+    agents: [factorio_agent]
+  model:
+    type: variable
+    agents: [agent._create_agent.0, agent._create_agent.1]
+
+tools:
+  all_tools:
+    type: variable
+    agents: [agent._create_agent.1]
+    params:
+      dynamic: "True"
+  find_surface_tile:
+    type: decorator
+    params:
+      description: "Find surface tiles in the current game based on specified filters.\n\nArgs:\n    name: Tile name to filter\
+        \ by\n    position_x: X coordinate of the center of the search circle\n    position_y: Y coordinate of the center\
+        \ of the search circle\n    radius: Radius of the search circle\n    limit: Maximum number of tiles to return\n  \
+        \  \nReturns:\n    List of tile data dictionaries"
+  function_tool:
+    type: module
+    agents: [agent._create_agent.0]
+    params:
+      _args: [remove_script_tool]
+  get_inventory:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Get inventory contents.\n\nArgs:\n    entity: The name of the entity to get from (default: \"player\"\
+        )\n    inventory_type: The type of inventory to get (if not player, can query 'defines.inventory' from wiki knowledge\
+        \ base)\n    x: The x coordinate of the entity (if not player)\n    y: The y coordinate of the entity (if not player)\n\
+        \    \nReturns:\n    Dictionary mapping item names to counts"
+  get_player_position:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: |-
+        Get the player's current position in the game.
+
+        Returns:
+            Dict with 'x' and 'y' coordinates
+  insert_item:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Insert items into an inventory.\n\nArgs:\n    item: The item name to insert\n    count: The count of the\
+        \ item\n    entity: The name of the entity to insert into (default: \"player\")\n    inventory_type: The type of inventory\
+        \ to insert(if not player, specify the inventory type eg.\"fuel\",\"chest\",\"furnace_source\",\"furnace_result\"\
+        ,\"character_main\",\"character_guns\",\"character_ammo\",\"character_armor\",\"character_trash\",\"assembling_machine_input\"\
+        ,\"assembling_machine_output\",)\n    x: The x coordinate of the entity (if not player)\n    y: The y coordinate of\
+        \ the entity (if not player)\n    \nReturns:\n    Status message"
+  manage_tools:
+    type: decorator
+    params:
+      description: "Unified dynamic tool management interface\n\nArgs:\n    action: operation type (\"create\", \"list\",\
+        \ \"execute\", \"remove\")\n    tool_name: tool name (use when execute/remove)\n    requirement: tool requirement\
+        \ description (use when create)\n    functionality_details: functionality details (use when create)\n    suggested_name:\
+        \ suggested tool name (use when create)\n    parameters_json: tool execution parameters (use when execute)\n    \n\
+        Returns:\n    JSON string of operation result"
+  move_player:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Move the player to a specific position.\n\nArgs:\n    x: The x coordinate to move to\n    y: The y coordinate\
+        \ to move to\n    \nReturns:\n    Status message"
+  place_entity:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Place an entity in the game.\n\nArgs:\n    name: The entity prototype name to create\n    x: The x coordinate\n\
+        \    y: The y coordinate\n    direction: The direction (0, 4, 8, 12 for N, E, S, W)\n    \nReturns:\n    Status message"
+  query_api_knowledge_base:
+    type: variable
+    agents: [factorio_agent, agent._create_agent.0]
+    params:
+      dynamic: "True"
+      description: |-
+        Query the api documentation knowledge base.
+
+        Args:
+            query: The query to search for
+            k: The number of results to return
+
+        Returns:
+            List of results
+  query_wiki_knowledge_base:
+    type: variable
+    agents: [agent._create_agent.0]
+    params:
+      dynamic: "True"
+      description: |-
+        Query the wiki documentation knowledge base.
+
+        Args:
+            query: The query to search for
+            k: The number of results to return
+
+        Returns:
+            List of results
+  remove_entity:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Remove an entity from the game.\n\nArgs:\n    name: The entity prototype name to remove\n    x: The x\
+        \ coordinate\n    y: The y coordinate\n    \nReturns:\n    Status message"
+  remove_item:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: "Remove items from an inventory.\n\nArgs:\n    item: The item name to remove\n    count: The count of the\
+        \ item\n    entity: The name of the entity to remove from (default: \"player\")\n    x: The x coordinate of the entity\
+        \ (if not player)\n    y: The y coordinate of the entity (if not player)\n    \nReturns:\n    Status message"
+  search_entities:
+    type: variable
+    agents: [factorio_agent]
+    params:
+      dynamic: "True"
+      description: |-
+        Search entities in the current game based on specified filters.
+
+        Args:
+            name: Entity prototype name to filter by
+            type: Entity type to filter by (make sure valid)
+            radius: Radius of the search circle
+            position_x: X coordinate of the center of the search circle
+            position_y: Y coordinate of the center of the search circle
+            limit: Maximum number of entities to return
+        Returns:
+            List of entity data dictionaries
+
+imports:
+  Agent: agents.Agent
+  Any: typing.Any
+  asyncio: asyncio
+  Callable: typing.Callable
+  CodingAgent: agent.agent.coding_agent.CodingAgent
+  datetime: datetime.datetime
+  defaultdict: collections.defaultdict
+  Dict: typing.Dict
+  FactorioAPI: api.sandbox.base.FactorioAPI
+  FactorioInterface: api.factorio_interface.FactorioInterface
+  find_packages: setuptools.find_packages
+  function_tool: agents.function_tool
+  fuzz: fuzzywuzzy.fuzz
+  get_entity_by_type: api.prototype.get_entity_by_type
+  get_entity_info: api.prototype.get_entity_info
+  get_entity_names: api.prototype.get_entity_names
+  get_inventory: agent.tool.agent_tools.get_inventory
+  get_item_info: src.api.prototype.get_item_info
+  get_item_names: src.api.prototype.get_item_names
+  get_player_position: agent.tool.agent_tools.get_player_position
+  get_unified_tool_manager: agent.tool.unified_tool_manager.get_unified_tool_manager
+  insert_item: agent.tool.agent_tools.insert_item
+  is_valid_entity: api.prototype.is_valid_entity
+  is_valid_item: api.prototype.is_valid_item
+  json: json
+  List: typing.List
+  LitellmModel: agents.extensions.models.litellm_model.LitellmModel
+  logging: logging
+  LuaScriptProvider: agent.tool.unified_tool_manager.LuaScriptProvider
+  lupa: lupa.lua52
+  ModelSettings: agents.ModelSettings
+  move_player: agent.tool.agent_tools.move_player
+  mqtt_client: paho.mqtt.client
+  np: numpy
+  OpenAIAgentsTracingProcessor: langsmith.wrappers.OpenAIAgentsTracingProcessor
+  Optional: typing.Optional
+  os: os
+  Path: pathlib.Path
+  place_entity: agent.tool.agent_tools.place_entity
+  query_api_knowledge_base: agent.tool.agent_tools.query_api_knowledge_base
+  query_wiki_knowledge_base: agent.tool.agent_tools.query_wiki_knowledge_base
+  QueryProcessor: knowledge_base.processor.query_processor.QueryProcessor
+  rcon: factorio_rcon
+  remove_entity: agent.tool.agent_tools.remove_entity
+  remove_item: agent.tool.agent_tools.remove_item
+  Runner: agents.Runner
+  search_entities: agent.tool.agent_tools.search_entities
+  SentenceTransformer: sentence_transformers.SentenceTransformer
+  Set: typing.Set
+  set_default_openai_key: agents.set_default_openai_key
+  set_trace_processors: agents.set_trace_processors
+  setup: setuptools.setup
+  time: time
+  toml: toml
+  tqdm: tqdm.tqdm
+  Tuple: typing.Tuple
+  Union: typing.Union
+  VectorStoreProcessor: knowledge_base.processor.vector_store_processor.VectorStoreProcessor
+
+functions:
+  __init__:
+    type: sync
+    module: src.agent.agent.game_agent
+    args: [self]
+  _create_agent:
+    type: sync
+    module: src.agent.agent.game_agent
+    args: [self]
+    params:
+      returns: Agent
+  _create_unified_tool_interface:
+    type: sync
+    module: src.agent.agent.game_agent
+    args: [self]
+  _gather_by_metadata:
+    type: sync
+    module: src.knowledge_base.processor.query_processor
+    args: [self, similarity_scores, results]
+    params:
+      returns: Dict
+  _init_lua_runtime:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self]
+    params:
+      returns: Optional[Any]
+  _parse_json_response:
+    type: sync
+    module: src.api.factorio_interface
+    args: [self, response]
+    params:
+      returns: Union
+  _parse_success_response:
+    type: sync
+    module: src.api.factorio_interface
+    args: [self, response]
+    params:
+      returns: Tuple
+  _send_command:
+    type: sync
+    module: src.api.factorio_interface
+    args: [self, command]
+    params:
+      returns: str
+  _setup_logging:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self]
+    params:
+      returns: logging.Logger
+  find_surface_tile:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [name, position_x, position_y, radius, limit]
+    params:
+      returns: List[Dict]
+  find_tiles_filtered:
+    type: sync
+    module: src.api.sandbox.base
+    args: [bottom_left_x, bottom_left_y, top_right_x, top_right_y, position_x, position_y, radius, name, limit]
+  generate_python_wrapper:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, script_name, description, parameters, lua_script]
+    params:
+      returns: str
+  get_available_scripts_list:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self]
+    params:
+      returns: List[Dict]
+  get_factorio_interface:
+    type: sync
+    module: src.agent.tool.agent_tools
+  get_inventory:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [entity, inventory_type, x, y]
+    params:
+      returns: Dict
+  get_player_position:
+    type: tool
+    module: src.agent.tool.agent_tools
+    params:
+      returns: Dict
+  get_script_info_tool:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [script_name]
+    params:
+      returns: str
+  initialize_factorio:
+    type: sync
+    module: src.utils.mqtt_subscriber
+    args: [self]
+    params:
+      returns: bool
+  insert_item:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [item, count, entity, inventory_type, x, y]
+    params:
+      returns: str
+  list_available_scripts_tool:
+    type: sync
+    module: src.agent.agent.coding_agent
+    params:
+      returns: str
+  list_supported_entities:
+    type: sync
+    module: src.agent.tool.agent_tools
+    args: [mode, search_type, keyword]
+    params:
+      returns: List[str]
+  list_supported_items:
+    type: sync
+    module: src.agent.tool.agent_tools
+    params:
+      returns: Dict
+  load_vector_store:
+    type: sync
+    module: src.knowledge_base.processor.query_processor
+    args: [self, index_path, chunks_path]
+  main:
+    type: async
+    module: src.agent.agent.game_agent
+  manage_tools:
+    type: tool
+    module: src.agent.agent.game_agent
+    args: [action, tool_name, requirement, functionality_details, suggested_name, parameters_json]
+    params:
+      returns: str
+  move_player:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [x, y]
+    params:
+      returns: str
+  move_to:
+    type: sync
+    module: src.api.sandbox.base
+    args: [x, y]
+  on_connect:
+    type: sync
+    module: src.utils.mqtt_subscriber
+    args: [self, client, userdata, flags, rc]
+  on_message:
+    type: sync
+    module: src.utils.mqtt_subscriber
+    args: [self, client, userdata, msg]
+  place_entity:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [name, x, y, direction]
+    params:
+      returns: str
+  process_chunks:
+    type: sync
+    module: src.knowledge_base.processor.embedding_processor
+    args: [self, chunks, batch_size]
+    params:
+      returns: List[Dict]
+  publish_result:
+    type: sync
+    module: src.utils.mqtt_subscriber
+    args: [self, client, command, result, success]
+  query:
+    type: sync
+    module: src.knowledge_base.processor.query_processor
+    args: [self, query_text, k]
+    params:
+      returns: List[Dict]
+  query_api_knowledge_base:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [query, k]
+    params:
+      returns: List[Dict]
+  query_wiki_knowledge_base:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [query, k]
+    params:
+      returns: List[Dict]
+  remove_entity:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [name, x, y]
+    params:
+      returns: str
+  remove_item:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [item, count, entity, x, y]
+    params:
+      returns: str
+  remove_script:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, script_name]
+    params:
+      returns: str
+  remove_script_tool:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [script_name]
+    params:
+      returns: str
+  run:
+    type: sync
+    module: src.utils.mqtt_subscriber
+    args: [self]
+  run_interactive:
+    type: async
+    module: src.agent.agent.coding_agent
+    args: [self, input]
+  save_generated_lua_script:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [script_name, lua_code, description, parameters_json]
+    params:
+      returns: str
+  save_lua_script:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, script_name, lua_code, description, parameters_json, version]
+    params:
+      returns: str
+  search_entities:
+    type: tool
+    module: src.agent.tool.agent_tools
+    args: [name, type, radius, position_x, position_y, limit]
+    params:
+      returns: List[Dict]
+  set_tool_manager:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, tool_manager]
+  update_script:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, script_name, updates_json]
+    params:
+      returns: str
+  update_script_tool:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [script_name, updates_json]
+    params:
+      returns: str
+  validate_lua_code:
+    type: sync
+    module: src.agent.agent.coding_agent
+    args: [self, lua_code]
+    params:
+      returns: Dict
+
+variables:
+  LANGSMITH_API_KEY:
+    type: env
+    params:
+      caller: [os.environ]
+  LANGSMITH_ENDPOINT:
+    type: env
+    params:
+      caller: [os.environ]
+  LANGSMITH_PROJECT:
+    type: env
+    params:
+      caller: [os.environ]
+  LANGSMITH_TRACING:
+    type: env
+    params:
+      caller: [os.environ]
+
+files:
+  .lua:
+    type: literal
+    actions: [read]
+    params:
+      caller: [save_lua_script]
+      path: [self.tools_dir]
+  .py:
+    type: literal
+    actions: [read]
+    params:
+      caller: [save_lua_script]
+      path: [self.tools_dir]
+  config.toml:
+    type: literal
+    actions: [read]
+    params:
+      caller: [os.path.join]
+      path: [script_dir]
+  config/config.toml:
+    type: literal
+    actions: [read]
+    params:
+      caller: [get_factorio_interface]
+  config_path:
+    type: variable
+    actions: [read]
+    params:
+      caller: [toml.load]
+  index_path:
+    type: variable
+    actions: [read]
+    params:
+      caller: [self.vector_store.load]
+  input_file:
+    type: variable
+    actions: [read]
+    params:
+      caller: [open, json.load]
+      alias: [f]
+  output_file:
+    type: variable
+    actions: [write]
+    params:
+      caller: [open]
+      alias: [f]
+  script_file:
+    type: variable
+    actions: [write]
+    params:
+      caller: [open]
+      alias: [f]
+  src/agent/tool/generated:
+    type: literal
+    actions: [read]
+    params:
+      caller: [__init__]
+  wiki_chunks.json:
+    type: literal
+    actions: [read]
+    params:
+      caller: [os.path.join]
+  wiki_chunks_with_embeddings.json:
+    type: literal
+    actions: [read]
+    params:
+      caller: [os.path.join]
+  wrapper_file:
+    type: variable
+    actions: [write]
+    params:
+      caller: [open]
+      alias: [f]
